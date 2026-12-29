@@ -1,107 +1,91 @@
-# IMC Prosperity 4 — Algorithmic Trading
+# IMC Prosperity 4: algorithmic trading
 
-**Team GSTD** · Team Lead: Edgar Cornillet  
-Télécom SudParis — Institut Polytechnique de Paris
+Python trading algorithms written for [IMC Prosperity 4](https://prosperity.imc.com/), a global algorithmic trading
+challenge on simulated markets (April 2026). Each algorithm receives the order book at every tick and returns orders,
+subject to a position limit per product.
+
+Team GSTD, four students, led by Edgar Cornillet.
 
 ## Results
 
-| Round | Algo Score | Rank | Submitted Strategy |
-|-------|-----------|------|-------------------|
-| Round 1 | **100,994** XIRECs | 325 | V9d — MM + Trend Capture with Confidence Gate |
-| Round 3 | TBD | — | V9 — MM + BS Options Pricing + Trend Capture |
+| Round | Products | Submitted strategy | Result |
+|---|---|---|---|
+| 1 | 2 delta-one products | Market making + trend capture (V9d) | 100,994 XIRECs, 325th on the algorithmic leaderboard |
+| 3 | 2 delta-one products, 10 call options | Market making + Black-Scholes pricing + trend capture (V9) | not recorded here |
 
-## Repository Structure
+After Round 2, the team stood **4th in France and 131st worldwide on the algorithmic leaderboard** (202,763 XIRECs), in a
+competition of 18,803 teams. This is an interim standing, not the final ranking. The Round 2 code is not in this repository.
 
-```
-imc-prosperity-4/
-├── round1/
-│   ├── submitted/          # Final submitted code
-│   │   └── trader.py       # V9d — MM + trend capture on Pepper Root
-│   └── versions/           # Version history
-│       ├── v1_initial.py           # First algo (SMA trend following)
-│       ├── v3_baseline.py          # Optimized MM (EMA + WMID + skew)
-│       ├── v9_trend_mild.py        # + trend bias ×3
-│       ├── v9b_trend_moderate.py   # + trend bias ×5, skew=2
-│       ├── v9c_trend_aggressive.py # + trend bias ×7, skew=1.5
-│       └── v9d_trend_confidence_gate.py  # + confidence gate (SUBMITTED)
-├── round3/
-│   ├── submitted/          # Final submitted code
-│   │   └── trader.py       # V9 — MM + BS + trend on VE/HP
-│   └── versions/           # Version history
-│       ├── v1_initial_bs.py        # BS pricing, hardcoded sigma (-18,626!)
-│       ├── v2_implied_vol.py       # Dynamic IV (-1,495)
-│       ├── v3_no_taking.py         # Taking disabled (+1,803)
-│       ├── v5_delta_hedge.py       # Delta hedging (-337, failed)
-│       ├── v6_optimized.py         # Parameter tuning (+1,819)
-│       ├── v8_hydrogel_trend.py    # + trend on Hydrogel (+1,657)
-│       └── v9_full_trend.py        # + trend on VE+HP (SUBMITTED)
-├── analysis/
-│   └── log_analysis.py     # Log analysis & microstructure tools
-├── docs/
-│   ├── IMC_Prosperity4_Strategy.pdf      # Strategy document (LaTeX)
-│   └── IMC_Prosperity4_Strategy_Overview.md
-└── README.md
-```
+## Round 1: market making with conditional trend capture
 
-## Strategy Overview
+Products: Intarian Pepper Root and Ash Coated Osmium (position limit 80 each).
 
-### Round 1 — Market Making + Trend Capture
+- **Fair value:** exponential moving average (EMA) of the volume-weighted mid price, adjusted for order book imbalance.
+- **Inventory:** a convex skew, `r * (1 + 2r²)` with `r = position / limit`, mild around zero and steep near the limit.
+- **Quotes:** two price levels per side, with a spread that widens with volatility. Orders already in the book beyond
+  the adjusted fair value are taken.
+- **Trend capture (Pepper Root only):** the gap between a fast and a slow EMA shifts the fair value. The shift is scaled by
+  `|trend| / volatility`, so it fades when the signal is weak relative to noise.
 
-**Products:** Intarian Pepper Root (limit 80) · Ash Coated Osmium (limit 80)
+| Version | Change | Score on the test sample |
+|---|---|---:|
+| V1 | SMA trend following | 2,400 |
+| V3 | Market making baseline | 4,883 |
+| V9 | + trend bias ×3 | 5,775 |
+| V9b | trend bias ×5, lighter skew | 7,664 |
+| V9c | trend bias ×7, lighter skew | 9,202 |
+| V9d | + confidence scaling (submitted) | 9,202 |
 
-The algorithm combines a **passive market maker** (V3) with **conditional trend capture** (V9d):
+## Round 3: options
 
-1. **Fair value estimation** — EMA of volume-weighted mid price (α = 0.15)
-2. **Inventory management** — Exponential skew: `pos/limit × (1 + 2 × (pos/limit)²)`
-3. **Multi-level quoting** — Penny + theoretical price, 60/40 budget split
-4. **Adaptive spread** — Widens with volatility, tightens when calm
-5. **Trend capture** — Fast/slow EMA crossover, ×7 bias with confidence gate
+Products: Hydrogel Pack, Velvetfruit Extract, and ten call options on Velvetfruit Extract (strikes 4000 to 6500).
 
-**Key discovery:** Spike bots are **informed** (average PnL of -1.1 per spike trade, only 33% profitable). Aggressive taking loses money → pure passive strategy is optimal.
+- **Implied volatility** is backed out by bisection from near-the-money options at every tick, then smoothed.
+- **Options pricing:** Black-Scholes with that volatility at strikes 5000 and 5100; intrinsic value at 4000 and 4500, deep in the money.
+  Strikes from 5200 up are not quoted, as they lost money or earned nothing in testing.
+- **Passive quoting only:** taking liquidity on the underlying lost money to better-informed bots.
+- **Trend capture** from Round 1 is reused on the two delta-one products.
 
-**Core innovation:** The **confidence gate** (`|trend| / volatility`) enables aggressive positioning when the trend is clear and automatically falls back to baseline MM when the market is choppy. This eliminates overfitting risk.
+| Version | Change | Score on the test sample |
+|---|---|---:|
+| V1 | Black-Scholes with a hardcoded 24% volatility | -18,626 |
+| V2 | Implied volatility estimated at each tick | -1,495 |
+| V3 | Liquidity taking disabled | +1,803 |
+| V5 | Selective taking + delta hedging | -337 |
+| V6 | Parameter tuning, strikes from 5200 up dropped | +1,819 |
+| V8 | + trend capture on Hydrogel Pack | +1,657 |
+| V9 | + trend capture on Velvetfruit Extract (submitted) | not recorded here |
 
-### Round 3 — Options Market Making
+## What we learned
 
-**Products:** Hydrogel Pack · Velvetfruit Extract · 10 VEV Vouchers (call options)
+- **A wrong volatility is expensive.** In V1 the hardcoded volatility was too low, so the algorithm sold options too cheaply.
+  That accounted for about 8,900 of the loss.
+- **Adverse selection matters more than spread.** In the Round 1 logs, trades against sudden price spikes lost 1.1 per trade
+  on average, and only 33% were profitable. Disabling taking turned Round 3 positive.
+- **More complex was not better.** Delta hedging with selective taking did worse than the simpler V3.
 
-1. **Dynamic implied vol** — Backed out from the most liquid ATM VEVs each tick
-2. **Black-Scholes pricing** — Option fair values recalculated every tick
-3. **No taking** — Adverse selection confirmed on all products
-4. **Trend capture** — Applied to Hydrogel (×7) and VE (×5) with confidence gate
+## Limitations
 
-**Key discovery:** Implied volatility is **flat at ~24%** across all strikes — no smile, no skew. The market uses BS with a fixed sigma, giving us accurate fair values.
+- Parameters were tuned on one short sample per round, so the test scores are in-sample. The size of the trend
+  bias is the setting most exposed to overfitting.
+- V9c and V9d score the same on that sample: it shows that confidence scaling costs nothing in a trending market,
+  not that it protects in a choppy one.
 
-## Score Progression (Round 1)
+## Repository
 
 ```
-V1  (SMA trend)        :   2,400  ■■
-V3  (optimized MM)     :   4,883  ■■■■■
-V9  (trend ×3)         :   5,775  ■■■■■■
-V9b (trend ×5)         :   7,664  ■■■■■■■■
-V9c (trend ×7)         :   9,202  ■■■■■■■■■
-V9d (+ conf. gate)     :   9,202  ■■■■■■■■■  ← submitted
-Competition result     : 100,994  (×10 days)
+round1/submitted/   submitted algorithm (V9d)
+round1/versions/    earlier versions
+round3/submitted/   submitted algorithm (V9)
+round3/versions/    earlier versions
+analysis/           log analysis: spreads, drift, spike profitability, implied volatility
+docs/               Round 1 strategy paper (PDF, English and French)
 ```
 
-## Key Insights
-
-1. **Data over intuition.** Every decision was validated empirically. "Clever" versions (V4-V6) all lost money. Log analysis revealed that spike bots were informed — a discovery that shaped the entire strategy.
-
-2. **Adverse selection is the market maker's real enemy.** Being more aggressive isn't better. The conservative V3 beat every aggressive variant because it avoided trading against informed bots.
-
-3. **Conditional risk management beats static risk management.** The confidence gate dynamically adapts risk to the market regime — more sophisticated than a fixed stop-loss.
-
-4. **Market microstructure determines strategy.** The same products on different markets (spread of 3 vs spread of 16) require fundamentally different approaches. Textbook strategies don't work without understanding specific microstructure.
-
-## Tech Stack
-
-- **Language:** Python 3
-- **Concepts:** Market Making, EMA, Black-Scholes, Implied Volatility, Adverse Selection, Trend Following, Inventory Management, Auction Optimization
-- **Analysis:** Pandas, JSON/CSV log parsing, auction simulation
+The algorithms run on the Prosperity platform or in a compatible backtester, which provides the `datamodel` module.
+To analyse a simulation log: `python analysis/log_analysis.py <log_file.json>`.
 
 ## Author
 
-Edgar Cornillet — [edgar.cornillet@telecom-sudparis.eu](mailto:edgar.cornillet@telecom-sudparis.eu)  
-2nd year Engineering Student, Télécom SudParis (Institut Polytechnique de Paris)  
-Specialization: Statistical Modelling and Applications (MSA)
+Edgar Cornillet, MSc Data Science student at École Polytechnique and engineering student at Télécom SudParis
+([LinkedIn](https://www.linkedin.com/in/edgar-cornillet-ba3a9b335)).
