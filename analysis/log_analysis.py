@@ -6,7 +6,7 @@ Scripts used to analyze simulation logs and extract microstructure insights.
 Key findings that shaped our strategy:
   1. Spike bots are informed → taking is negative EV
   2. Pepper Root has constant upward drift → trend capture opportunity
-  3. Implied vol is flat at ~24% across all VEV strikes
+  3. Implied vol must be re-estimated from the market: a hardcoded 24% was too low
 """
 
 import json
@@ -158,8 +158,8 @@ def analyze_iv_surface(lines: List[str], ve_product: str,
                         strikes: Dict[str, int], tte_days: int) -> Dict:
     """Analyze implied volatility across strikes.
 
-    Key finding: IV is FLAT at ~24% — no smile, no skew.
-    The market uses Black-Scholes with a fixed sigma.
+    Backs out one IV per strike at the middle of the log. The surface is
+    reported as flat when the IVs span less than 5 volatility points.
     """
     T = tte_days / 365.0
     by_ts = {}
@@ -183,10 +183,9 @@ def analyze_iv_surface(lines: List[str], ve_product: str,
             price = by_ts[mid_ts][name]
             if price > max(0, S - K) + 0.5:
                 iv = implied_volatility(S, K, T, price)
-                results[name] = {'price': price, 'iv_pct': f'{iv*100:.1f}%'}
+                results[name] = {'price': price, 'iv': iv, 'iv_pct': f'{iv*100:.1f}%'}
 
-    ivs = [implied_volatility(S, s['price'], T, s['price'])
-           for s in results.values()] if results else []
+    ivs = [r['iv'] for r in results.values()]
     return {
         'spot': S, 'tte_days': tte_days, 'strikes': results,
         'is_flat': (max(ivs) - min(ivs) < 0.05) if ivs else False,
